@@ -269,7 +269,7 @@ export default function Dashboard({ role }) {
     <aside className="dash-sidebar">
       <a className="dash-brand" href={isAdmin ? 'admin-dashboard.html' : isTailor ? 'tailor-dashboard.html' : 'customer-dashboard.html'} aria-label={`${isAdmin ? 'Admin' : isTailor ? 'Tailor' : 'Customer'} dashboard overview`}><img src="assets/e-dorji-logo.svg" alt="E-Dorji"/></a>
       <p className="dash-sidebar-label">{isAdmin ? labels.eyebrowAdmin : labels.eyebrowCustomer}</p>
-      <nav aria-label={isAdmin ? 'Admin management' : 'Customer management'}>{navItems.map(([key, text]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}><span aria-hidden="true">{({ overview: '◫', orders: '▤', find: '⌕', ready: '◈', studio: '✦', new: '+', saved: '♡', profile: '◉', applications: '✂', customers: '♙', featured: '✦' })[key]}</span>{text}</button>)}</nav>
+      <nav aria-label={isAdmin ? 'Admin management' : 'Customer management'}>{navItems.map(([key, text]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}><span className="dash-nav-icon" aria-hidden="true">{({ overview: '◫', orders: '▤', find: '⌕', ready: '◈', studio: '✦', new: '+', saved: '♡', profile: '◉', applications: '✂', customers: '♙', featured: '✦' })[key]}</span><span className="dash-nav-label">{text}</span></button>)}</nav>
     </aside>
     <section className="dash-content">
       {tab === 'overview' && !isAdmin && !isTailor && <FeaturedWork />}

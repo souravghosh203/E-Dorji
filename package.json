@@ -7,9 +7,13 @@
     "start": "node server.js",
     "dev": "node server.js",
     "build": "vite build",
-    "preview": "node server.js --production"
+    "preview": "node server.js --production",
+    "test": "node --test",
+    "migrate:sqlite": "node scripts/migrate-sqlite-to-postgres.js",
+    "setup:storage": "node scripts/setup-storage.js"
   },
   "dependencies": {
+    "pg": "^8.23.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },

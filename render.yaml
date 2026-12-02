@@ -9,12 +9,18 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: E_DORJI_DB_PATH
-        value: /tmp/e-dorji.sqlite
       - key: E_DORJI_ENABLE_DEMO_ACCOUNTS
-        value: "true"
+        value: "false"
       - key: E_DORJI_ADMIN_NAME
         value: Amrito Ghosh
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: e-dorji-media
       - key: E_DORJI_ADMIN_EMAIL
         sync: false
       - key: E_DORJI_ADMIN_PASSWORD

@@ -6,6 +6,10 @@
     if (!response.ok) throw new Error(result.error || 'The request could not be completed.');
     return result;
   };
+  const quickDemo = document.querySelector('.quick-demo');
+  if (quickDemo) request('/api/config').then(config => {
+    if (!config.demoAccountsEnabled) { quickDemo.hidden = true; quickDemo.style.display = 'none'; }
+  }).catch(() => { quickDemo.hidden = true; quickDemo.style.display = 'none'; });
   const language = () => root.lang === 'bn' ? 'bn' : 'en';
   const messages = {
     en: {
