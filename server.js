@@ -8,6 +8,10 @@ import { uploadImage, readImage, deleteImage, checkStorage } from './src/storage
 
 const scrypt = promisify(scryptCallback);
 const root = process.cwd();
+const dashboardUi = JSON.parse(readFileSync(resolve(root, 'src/data/dashboard-ui.json'), 'utf8'));
+const readyMadeDemos = JSON.parse(readFileSync(resolve(root, 'src/data/ready-made-demos.json'), 'utf8'));
+const showcaseProfiles = JSON.parse(readFileSync(resolve(root, 'src/data/artisan-showcase.json'), 'utf8'));
+const directoryProfiles = JSON.parse(readFileSync(resolve(root, 'src/data/tailor-directory.json'), 'utf8'));
 const envFile = resolve(root, '.env');
 if (existsSync(envFile)) {
   for (const line of readFileSync(envFile, 'utf8').split(/\r?\n/)) {
@@ -20,6 +24,52 @@ const demoAccountsEnabled = !production || process.env.E_DORJI_ENABLE_DEMO_ACCOU
 await pool.query('SELECT 1');
 
 const nowIso = () => new Date().toISOString();
+const slugify = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+function garmentKind(value) {
+  const index = [dashboardUi.en.garments, dashboardUi.bn.garments].map(garments => garments.indexOf(value)).find(found => found >= 0);
+  if (index >= 0) return ['panjabi', 'blouse', 'salwar', 'kurti', 'custom'][index];
+  const text = String(value || '').toLowerCase();
+  if (text.includes('panjabi')) return 'panjabi';
+  if (text.includes('blouse')) return 'blouse';
+  if (text.includes('salwar') || text.includes('kameez')) return 'salwar';
+  if (text.includes('kurti') || text.includes('dress')) return 'kurti';
+  return 'custom';
+}
+function categoryKind(value) {
+  const text = String(value || '').toLowerCase();
+  if (text.includes('panjabi')) return 'panjabi';
+  if (text.includes('blouse')) return 'blouse';
+  if (text.includes('salwar') || text.includes('kameez')) return 'salwar';
+  if (text.includes('kurti') || text.includes('dress')) return 'kurti';
+  return 'custom';
+}
+async function fixedOrderAmount(tailorName, garment) {
+  const tailorSlug = slugify(tailorName), kind = garmentKind(garment), requestedTitle = String(garment || '').trim().toLowerCase();
+  const matchingDemos = readyMadeDemos.filter(item => slugify(item.tailor) === tailorSlug && String(item.title).trim().toLowerCase() === requestedTitle);
+  if (matchingDemos.length) return Math.min(...matchingDemos.map(item => Number(item.price)).filter(price => Number.isFinite(price) && price > 0));
+
+  const readyRows = await db.prepare(`SELECT r.title,r.category,r.price,u.name AS tailor_name
+    FROM ready_made_products r JOIN users u ON u.id=r.user_id
+    JOIN tailor_profiles p ON p.user_id=u.id
+    WHERE u.is_admin=FALSE AND u.tailor_suspended=FALSE AND p.public=TRUE AND p.verification='verified'
+    AND EXISTS (SELECT 1 FROM tailor_applications a WHERE a.user_id=u.id AND a.status='APPROVED')`).all();
+  const matchingProduct = readyRows.filter(item => slugify(item.tailor_name) === tailorSlug && String(item.title).trim().toLowerCase() === requestedTitle);
+  if (matchingProduct.length) return Math.min(...matchingProduct.map(item => Number(item.price)).filter(price => Number.isFinite(price) && price > 0));
+
+  const featuredRows = await db.prepare('SELECT payload FROM featured_work').all();
+  const rates = featuredRows.map(row => {
+    const item = JSON.parse(row.payload);
+    return { tailorSlug: slugify(item.tailorSlug || item.tailor?.slug), kind: item.craft?.kind || 'custom', price: Number(item.craft?.price) };
+  }).filter(rate => rate.tailorSlug && Number.isFinite(rate.price) && rate.price > 0);
+  const readyRates = readyRows.map(item => ({ tailorSlug: slugify(item.tailor_name), kind: categoryKind(item.category), price: Number(item.price) })).filter(rate => Number.isFinite(rate.price) && rate.price > 0);
+  const allRates = [...rates, ...readyRates];
+  const forTailor = allRates.filter(rate => rate.tailorSlug === tailorSlug);
+  const matching = forTailor.filter(rate => kind === 'custom' || rate.kind === kind);
+  const byCategory = allRates.filter(rate => kind === 'custom' || rate.kind === kind);
+  const prices = (matching.length ? matching : forTailor.length ? forTailor : byCategory.length ? byCategory : allRates)
+    .map(rate => rate.price).filter(price => Number.isFinite(price) && price > 0);
+  return prices.length ? Math.min(...prices) : 0;
+}
 const hashToken = token => createHash('sha256').update(token).digest('hex');
 const send = (res, status, payload, headers = {}) => {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
@@ -55,8 +105,8 @@ async function publicUser(row) {
 async function currentUser(req) {
   const token = cookie(req, 'ed_session');
   if (!token) return null;
-  const session = await db.prepare('SELECT user_id FROM sessions WHERE token_hash=? AND expires_at>?').get(hashToken(token), Date.now());
-  return session ? await db.prepare('SELECT * FROM users WHERE id=?').get(session.user_id) : null;
+  return db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?')
+    .get(hashToken(token), Date.now());
 }
 async function requireUser(req, res, admin = false) {
   const user = await currentUser(req);
@@ -150,10 +200,16 @@ async function api(req, res) {
   const method = req.method || 'GET';
   if (['/api/register', '/api/login', '/api/admin/login', '/api/password-reset/request', '/api/password-reset/complete', '/api/contact'].includes(path)) {
     const bucket = `${req.socket.remoteAddress}:${path}`;
-    const current = loginLimits.get(bucket) || { count: 0, until: Date.now() + 15 * 60 * 1000 };
-    if (current.until < Date.now()) { current.count = 0; current.until = Date.now() + 15 * 60 * 1000; }
+    const now = Date.now();
+    const current = loginLimits.get(bucket) || { count: 0, windowStartedAt: now, blockedUntil: 0 };
+    if (current.blockedUntil > now) return send(res, 429, { error: 'Too many attempts. Please wait 30 seconds and try again.' });
+    if (now - current.windowStartedAt >= 30_000) { current.count = 0; current.windowStartedAt = now; }
     current.count += 1; loginLimits.set(bucket, current);
-    if (current.count > 12) return send(res, 429, { error: 'Too many attempts. Please wait 15 minutes and try again.' });
+    if (current.count > 12) {
+      current.blockedUntil = now + 30_000;
+      loginLimits.set(bucket, current);
+      return send(res, 429, { error: 'Too many attempts. Please wait 30 seconds and try again.' });
+    }
   }
   try {
     if (path === '/api/config' && method === 'GET') return send(res, 200, { demoAccountsEnabled });
@@ -196,7 +252,7 @@ async function api(req, res) {
       const phone = String(data.phone || '').trim();
       const city = String(data.city || '').trim();
       const password = String(data.password || '');
-      if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.length < 7 || city.length < 2 || password.length < 10) return send(res, 400, { error: 'Enter valid account details and a password of at least 10 characters.' });
+      if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.length < 7 || city.length < 2 || password.length < 6) return send(res, 400, { error: 'Enter valid account details and a password of at least 6 characters.' });
       if ([adminEmail, 'sourav.ghosh.demo@e-dorji.local', 'rafiq.islam.demo@e-dorji.local'].includes(email)) return send(res, 400, { error: 'That email address is reserved for a system account.' });
       if (await db.prepare('SELECT id FROM users WHERE lower(email)=?').get(email)) return send(res, 409, { error: 'An account with this email already exists.' });
       const user = await createAccount({ name, email, phone, city, address: String(data.address || '').trim(), password });
@@ -230,7 +286,7 @@ async function api(req, res) {
       const data = await body(req);
       const identity = String(data.email || '').trim().toLowerCase();
       const user = await db.prepare('SELECT * FROM users WHERE lower(email)=? OR lower(phone)=?').get(identity, identity);
-      const validRole = user && (path === '/api/admin/login' ? Boolean(user.is_admin) : !user.is_admin);
+      const validRole = user && (path === '/api/admin/login' ? Boolean(user.is_admin) : true);
       const candidate = user ? await passwordHash(String(data.password || ''), user.salt) : await passwordHash(String(data.password || ''), randomBytes(16).toString('hex'));
       if (!validRole || !timingSafeEqual(Buffer.from(candidate), Buffer.from(user?.password_hash || candidate.replace(/./g, '0')))) return send(res, 401, { error: 'Email or password is incorrect.' });
       await audit(user, 'login', user.id);
@@ -254,7 +310,7 @@ async function api(req, res) {
     }
     if (path === '/api/password-reset/complete' && method === 'POST') {
       const data = await body(req), identity = String(data.identity || '').trim().toLowerCase(), code = String(data.code || '').trim(), password = String(data.password || '');
-      if (password.length < 10) return send(res, 400, { error: 'Choose a password of at least 10 characters.' });
+      if (password.length < 6) return send(res, 400, { error: 'Choose a password of at least 6 characters.' });
       const user = await db.prepare('SELECT * FROM users WHERE (lower(email)=? OR lower(phone)=?) AND is_admin=FALSE').get(identity, identity);
       const reset = user && await db.prepare('SELECT * FROM password_resets WHERE lower(email)=?').get(user.email.toLowerCase());
       if (!reset || reset.expires_at < Date.now() || reset.attempts >= 5 || hashToken(code) !== reset.code_hash) {
@@ -294,10 +350,40 @@ async function api(req, res) {
     if (path === '/api/public-tailors' && method === 'GET') {
       const rows = await db.prepare(`SELECT u.name,u.city,p.shop_name,p.biography,p.services,p.portfolio,p.availability
         FROM users u JOIN tailor_profiles p ON p.user_id=u.id
-        WHERE u.is_admin=FALSE AND u.tailor_suspended=FALSE AND p.public=TRUE AND p.verification='verified'
+        WHERE u.is_admin=FALSE AND u.tailor_suspended=FALSE
         AND EXISTS (SELECT 1 FROM tailor_applications a WHERE a.user_id=u.id AND a.status='APPROVED')
         ORDER BY lower(u.name)`).all();
       return send(res, 200, { tailors: rows.map(row => ({ name: row.name, slug: row.name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), city: row.city, shopName: row.shop_name, biography: row.biography, services: JSON.parse(row.services), portfolio: JSON.parse(row.portfolio), availability: row.availability, verified: true })) });
+    }
+    const postReviewsMatch = path.match(/^\/api\/post-reviews\/(ready-made|craft|featured|tailor)\/([a-z\d-]{3,100})$/i);
+    const legacyReadyReviewsMatch = path.match(/^\/api\/ready-made\/([a-z\d-]{3,80})\/reviews$/i);
+    const reviewType = postReviewsMatch?.[1].toLowerCase() || (legacyReadyReviewsMatch ? 'ready-made' : '');
+    const reviewPostId = postReviewsMatch?.[2] || legacyReadyReviewsMatch?.[1];
+    if (reviewPostId && ['GET', 'POST'].includes(method)) {
+      let exists = false;
+      if (reviewType === 'ready-made') {
+        exists = readyMadeDemos.some(item => item.id === reviewPostId) || Boolean(await db.prepare('SELECT id FROM ready_made_products WHERE id=?').get(reviewPostId));
+      } else if (reviewType === 'featured' || reviewType === 'craft') {
+        exists = Boolean(await db.prepare('SELECT id FROM featured_work WHERE id=?').get(reviewPostId));
+      } else {
+        exists = showcaseProfiles.some(profile => profile.slug === reviewPostId) || directoryProfiles.some(profile => profile.slug === reviewPostId) || Boolean((await db.prepare('SELECT name FROM users').all()).some(user => slugify(user.name) === reviewPostId));
+      }
+      if (!exists) return send(res, 404, { error: 'This post or tailor profile was not found.' });
+      const productId = reviewType === 'ready-made' ? reviewPostId : `${reviewType}:${reviewPostId}`;
+      if (method === 'POST') {
+        const user = await requireUser(req, res); if (!user) return;
+        if (user.is_admin || !(await publicUser(user)).permissions.includes('CUSTOMER')) return send(res, 403, { error: 'Log in with a customer account to leave feedback.' });
+        const data = await body(req, 8192), rating = Number(data.rating), feedback = String(data.feedback || '').trim();
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5 || feedback.length < 3 || feedback.length > 1000) return send(res, 400, { error: 'Choose a 1–5 star rating and enter feedback between 3 and 1000 characters.' });
+        const time = nowIso();
+        await db.prepare(`INSERT INTO ready_made_reviews (id,product_id,user_id,rating,feedback,created_at,updated_at)
+          VALUES (?,?,?,?,?,?,?) ON CONFLICT(product_id,user_id) DO UPDATE SET rating=excluded.rating,feedback=excluded.feedback,updated_at=excluded.updated_at`)
+          .run(randomBytes(12).toString('hex'), productId, user.id, rating, feedback, time, time);
+      }
+      const rows = await db.prepare(`SELECT r.id,r.rating,r.feedback,r.created_at,u.name
+        FROM ready_made_reviews r JOIN users u ON u.id=r.user_id WHERE r.product_id=?
+        ORDER BY r.created_at DESC`).all(productId);
+      return send(res, 200, { reviews: rows.map(row => ({ id: row.id, rating: row.rating, feedback: row.feedback, name: row.name, createdAt: row.created_at })) });
     }
     const readyImageMatch = path.match(/^\/api\/ready-made\/([a-f\d]{24})\/image$/i);
     if (readyImageMatch && method === 'GET') {
@@ -312,10 +398,37 @@ async function api(req, res) {
       const rows = await db.prepare(`SELECT r.*,u.name AS tailor_name,u.city,p.shop_name,u.id AS tailor_id
         FROM ready_made_products r JOIN users u ON u.id=r.user_id
         JOIN tailor_profiles p ON p.user_id=u.id
-        WHERE u.is_admin=FALSE AND u.tailor_suspended=FALSE AND p.public=TRUE AND p.verification='verified'
+        WHERE u.is_admin=FALSE AND u.tailor_suspended=FALSE
         AND EXISTS (SELECT 1 FROM tailor_applications a WHERE a.user_id=u.id AND a.status='APPROVED')
         ORDER BY r.created_at DESC`).all();
       return send(res, 200, { items: rows.map(readyMadeJson) });
+    }
+    if (path === '/api/admin/tailor-profiles' && method === 'GET') {
+      const admin = await requireUser(req, res, true); if (!admin) return;
+      const rows = await db.prepare(`SELECT u.id,u.name,u.email,u.phone,u.city,u.tailor_suspended,
+          p.shop_name,p.biography,p.services,p.portfolio,p.availability,p.public,p.verification,
+          (SELECT a.status FROM tailor_applications a WHERE a.user_id=u.id ORDER BY a.submitted_at DESC LIMIT 1) AS application_status
+        FROM users u LEFT JOIN tailor_profiles p ON p.user_id=u.id
+        WHERE p.user_id IS NOT NULL OR EXISTS (SELECT 1 FROM tailor_applications a WHERE a.user_id=u.id)
+        ORDER BY lower(u.name)`).all();
+      return send(res, 200, { profiles: rows.map(row => ({ ...row, services: JSON.parse(row.services || '[]'), portfolio: JSON.parse(row.portfolio || '[]'), public: Boolean(row.public), tailorSuspended: Boolean(row.tailor_suspended) })) });
+    }
+    if (path === '/api/admin/ready-made' && method === 'GET') {
+      const admin = await requireUser(req, res, true); if (!admin) return;
+      const rows = await db.prepare(`SELECT r.*,u.name AS tailor_name,u.city,p.shop_name,u.id AS tailor_id
+        FROM ready_made_products r JOIN users u ON u.id=r.user_id
+        LEFT JOIN tailor_profiles p ON p.user_id=u.id ORDER BY r.created_at DESC`).all();
+      return send(res, 200, { items: rows.map(readyMadeJson) });
+    }
+    const adminReadyMadeMatch = path.match(/^\/api\/admin\/ready-made\/([a-f\d]{24})$/i);
+    if (adminReadyMadeMatch && method === 'DELETE') {
+      const admin = await requireUser(req, res, true); if (!admin) return;
+      const image = await db.prepare('SELECT image_path FROM ready_made_products WHERE id=?').get(adminReadyMadeMatch[1]);
+      const result = await db.prepare('DELETE FROM ready_made_products WHERE id=?').run(adminReadyMadeMatch[1]);
+      if (!result.changes) return send(res, 404, { error: 'Clothing post not found.' });
+      if (image?.image_path) await deleteImage(image.image_path);
+      await audit(admin, 'ready_made.admin_deleted', adminReadyMadeMatch[1]);
+      return send(res, 200, { ok: true });
     }
     if (path === '/api/tailor/ready-made' && method === 'GET') {
       const user = await requireUser(req, res); if (!user) return;
@@ -453,7 +566,7 @@ async function api(req, res) {
     if (path === '/api/password' && method === 'PATCH') {
       const user = await requireUser(req, res); if (!user) return;
       const data = await body(req), oldPassword = String(data.oldPassword || ''), newPassword = String(data.newPassword || '');
-      if (newPassword.length < 10) return send(res, 400, { error: 'Choose a new password of at least 10 characters.' });
+      if (newPassword.length < 6) return send(res, 400, { error: 'Choose a new password of at least 6 characters.' });
       const currentHash = await passwordHash(oldPassword, user.salt);
       if (!timingSafeEqual(Buffer.from(currentHash), Buffer.from(user.password_hash))) return send(res, 400, { error: 'Your current password is incorrect.' });
       const salt = randomBytes(16).toString('hex'), digest = await passwordHash(newPassword, salt);
@@ -492,9 +605,11 @@ async function api(req, res) {
     if (path === '/api/orders' && method === 'POST') {
       const user = await requireUser(req, res); if (!user) return;
       if (user.is_admin) return send(res, 403, { error: 'Admin accounts cannot place customer orders.' });
-      const data = await body(req), tailorName = String(data.tailor || '').trim(), garment = String(data.garment || '').trim(), budget = Math.max(0, Math.min(10000000, Math.floor(Number(data.budget) || 0)));
+      const data = await body(req), tailorName = String(data.tailor || '').trim(), garment = String(data.garment || '').trim();
+      const budget = await fixedOrderAmount(tailorName, garment);
       const neededBy = String(data.neededBy || '').slice(0, 10), notes = String(data.notes || '').trim().slice(0, 4000);
       if (tailorName.length < 2 || garment.length < 2 || (neededBy && !/^\d{4}-\d{2}-\d{2}$/.test(neededBy))) return send(res, 400, { error: 'Choose a tailor and garment, then check the requested date.' });
+      if (!Number.isSafeInteger(budget) || budget < 1 || budget > 10000000) return send(res, 400, { error: 'A fixed price is not available for this tailor and garment yet.' });
       const design = JSON.stringify(data.design && typeof data.design === 'object' ? data.design : {});
       const orderId = randomBytes(16).toString('hex'), time = nowIso();
       await db.prepare('INSERT INTO orders (id,customer_id,tailor_name,garment,budget,needed_by,notes,design,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?, ?,?,?,?)').run(orderId, user.id, tailorName, garment, budget, neededBy, notes, design, 'New request', time, time);
@@ -661,7 +776,14 @@ async function api(req, res) {
       const admin = await requireUser(req, res, true); if (!admin) return;
       const user = await db.prepare('SELECT * FROM users WHERE id=? AND is_admin=FALSE').get(customerMatch[1]);
       if (!user) return send(res, 404, { error: 'Customer account not found.' });
-      const data = await body(req), suspended = Boolean(data.tailorSuspended);
+      const data = await body(req);
+      if (data.isAdmin === true) {
+        await db.prepare('UPDATE users SET is_admin=TRUE WHERE id=?').run(user.id);
+        await db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
+        await audit(admin, 'customer.promoted_to_admin', user.id);
+        return send(res, 200, { user: await publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(user.id)) });
+      }
+      const suspended = Boolean(data.tailorSuspended);
       await db.prepare('UPDATE users SET tailor_suspended=? WHERE id=?').run(suspended, user.id);
       await notify(user.id, suspended ? 'tailor_suspended' : 'tailor_reactivated', suspended ? 'Your tailor access has been suspended. Your customer account remains active.' : 'Your tailor access has been reactivated.');
       await audit(admin, suspended ? 'tailor.suspended' : 'tailor.reactivated', user.id);

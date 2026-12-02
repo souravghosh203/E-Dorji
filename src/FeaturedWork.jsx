@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { PostReviewDetails } from './PostReviews.jsx';
 import './featured-work.css';
 
 const text = (value, language) => value?.[language] || value?.en || '';
@@ -87,6 +88,9 @@ export default function FeaturedWork() {
         <div className="featured-detail-bottom"><span>{language === 'bn' ? 'রেফারেন্স ছবি · নমুনা মূল্য' : 'Reference photo · sample price'}</span><a href={tailorHref}>{language === 'bn' ? 'সব কাজ ও তথ্য দেখুন' : 'View all work & profile'} <span aria-hidden="true">→</span></a></div>
       </div>
     </article>
+    <PostReviewDetails type="featured" postId={current.id} title={text(current.craft.name, language)}>
+      <GarmentArt craft={current.craft} language={language}/><dl className="post-details-facts"><div><dt>Category</dt><dd>{current.craft.kind}</dd></div><div><dt>Price</dt><dd>{money(current.craft.price)}</dd></div><div><dt>Making time</dt><dd>{text(current.craft.days, language)}</dd></div><div><dt>Tailor</dt><dd><a href={tailorHref}>{text(current.tailor.name, language)}</a></dd></div></dl><p className="post-details-description">{text(current.craft.description, language)}</p>
+    </PostReviewDetails>
     <div className="featured-dots" role="tablist" aria-label={language === 'bn' ? 'নির্বাচিত কাজ' : 'Featured work'}>{slides.map((slide, index) => <button key={slide.craft.id} type="button" role="tab" aria-label={`${text(slide.craft.name, language)} · ${text(slide.tailor.name, language)}`} aria-selected={active === index} className={active === index ? 'active' : ''} onClick={() => setActive(index)}/>)}</div>
   </section>;
 }

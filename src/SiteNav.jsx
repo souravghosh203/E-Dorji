@@ -23,7 +23,10 @@ export default function SiteNav({ page = 'home' }) {
   const searchRef = useRef(null);
   const accountRef = useRef(null);
   const notificationRef = useRef(null);
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem('e-dorji-dashboard-user') || 'null'); }
+    catch { return null; }
+  });
   const [accountOpen, setAccountOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -31,7 +34,7 @@ export default function SiteNav({ page = 'home' }) {
   const isDashboard = dashboardPages.includes(page);
   const labels = navigation[language];
   const showTailorLink = page === 'customer-dashboard';
-  const homeHref = page === 'customer-dashboard' ? 'customer-dashboard.html' : page === 'admin-dashboard' ? 'admin-dashboard.html' : page === 'tailor-dashboard' ? 'tailor-dashboard.html' : 'e-dorji.html#top';
+  const homeHref = page === 'login' || page === 'register' ? 'customer-dashboard.html' : page === 'customer-dashboard' ? 'customer-dashboard.html' : page === 'admin-dashboard' ? 'admin-dashboard.html' : page === 'tailor-dashboard' ? 'tailor-dashboard.html' : 'e-dorji.html#top';
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const directoryResults = directory.map(tailor => ({ slug: tailor.slug, name: tailor.name.en, nameBn: tailor.name.bn, work: { en: tailor.crafts.map(craft => craft.name.en).join(' · '), bn: tailor.crafts.map(craft => craft.name.bn).join(' · ') }, city: { en: tailor.city.en, bn: tailor.city.bn }, rating: tailor.rating }));
   const publicResults = registeredTailors.map(tailor => ({ ...tailor, nameBn: tailor.name, work: { en: [tailor.shopName, ...tailor.services].filter(Boolean).join(' · '), bn: [tailor.shopName, ...tailor.services].filter(Boolean).join(' · ') }, city: { en: tailor.city, bn: tailor.city }, rating: 'New' }));
@@ -54,7 +57,9 @@ export default function SiteNav({ page = 'home' }) {
 
   useEffect(() => {
     if (!isDashboard) return;
-    fetch('/api/session', { credentials: 'same-origin' }).then(response => response.json()).then(result => setUser(result.user || null)).catch(() => {});
+    const syncSession = event => setUser(event.detail || null);
+    window.addEventListener('e-dorji-session-updated', syncSession);
+    return () => window.removeEventListener('e-dorji-session-updated', syncSession);
   }, [isDashboard]);
 
   useEffect(() => {
@@ -105,6 +110,7 @@ export default function SiteNav({ page = 'home' }) {
   }, []);
 
   async function leaveAccount() {
+    try { sessionStorage.removeItem('e-dorji-dashboard-user'); } catch {}
     try { await fetch('/api/logout', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' }); }
     finally { window.location.href = 'login.html'; }
   }
@@ -173,7 +179,6 @@ export default function SiteNav({ page = 'home' }) {
           </div>}
         </div>
         <div className="site-account-wrap" ref={accountRef}>
-          <a className="site-profile-link" href={`${homeHref.split('#')[0]}?tab=profile`} onClick={() => setAccountOpen(false)}>Profile</a>
           <button className="site-account-button" type="button" aria-label={`Open ${user.name || 'account'} menu`} aria-expanded={accountOpen} onClick={() => { setAccountOpen(value => !value); setNotificationsOpen(false); }}>
             {user.avatarUrl ? <img src={user.avatarUrl} alt=""/> : <span>{(user.name || user.email || 'A').trim().slice(0,1).toUpperCase()}</span>}
           </button>

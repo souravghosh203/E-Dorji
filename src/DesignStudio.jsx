@@ -13,20 +13,32 @@ const words = {
   bn: { title: 'আপনার পাঞ্জাবির নকশা করুন', intro: 'বিস্তারিত বেছে নিয়ে আপনার ভাবনাকে অর্ডারের স্পষ্ট বিবরণে রূপ দিন।', fabric: 'কাপড়', sleeve: 'হাতা', collar: 'কলার', buttons: 'বোতাম', full: 'লম্বা', half: 'ছোট', band: 'ব্যান্ড', round: 'গোল', gold: 'সোনালি', ivory: 'আইভরি', drag: 'ঘুরিয়ে দেখতে পোশাকটি টেনে ধরুন', attach: 'এই নকশা দিয়ে অর্ডার করুন', fallback: 'এখানে ৩ডি প্রিভিউ পাওয়া যাচ্ছে না। আপনার নকশার পছন্দ সংরক্ষিত থাকবে।' },
 };
 
-export default function DesignStudio({ language, onUseDesign }) {
+export default function DesignStudio({ language, onUseDesign, garmentType = 'Panjabi', garmentKind = 'panjabi' }) {
   const [fabric, setFabric] = useState(fabrics[0].color);
   const [sleeve, setSleeve] = useState('full');
   const [collar, setCollar] = useState('band');
   const [buttons, setButtons] = useState('gold');
   const viewport = useRef(null);
-  const copy = words[language];
+  const copy = { ...words[language], title: language === 'bn' ? `${garmentType} নকশা করুন` : `Design your ${garmentType}` };
+
+  const fallbackMarkup = () => {
+    const bodyPath = garmentKind === 'blouse'
+      ? 'M77 57 99 37h42l22 20 31 18-15 34-23-12v68H84V97l-23 12-15-34z'
+      : garmentKind === 'salwar'
+        ? 'M75 42 96 32h48l21 10 34 24-19 38-19-10v78H79V94l-19 10-19-38z'
+        : garmentKind === 'kurti'
+          ? 'M75 42 96 32h48l21 10 34 24-19 38-19-10v180H79V94l-19 10-19-38z'
+          : 'M75 42 96 32h48l21 10 34 24-19 38-19-10v143H79V94l-19 10-19-38z';
+    const trousers = garmentKind === 'salwar' ? '<path d="M87 177h66l-5 63h-20l-8-47-8 47H92z" fill="' + fabric + '" stroke="#4b1a2e" stroke-width="4"/>' : '';
+    return `<div class="studio-fallback"><svg viewBox="0 0 240 280" role="img" aria-label="${garmentType} preview"><path d="${bodyPath}" fill="${fabric}" stroke="#4b1a2e" stroke-width="4"/>${trousers}<path d="M101 34q19 30 38 0M120 60v105" fill="none" stroke="${buttons === 'gold' ? '#d8b27a' : '#f8f3ea'}" stroke-width="8" stroke-linecap="round"/><path d="M81 225q39 18 78 0" fill="none" stroke="#d8b27a" stroke-width="3" stroke-dasharray="4 6"/></svg><p>${copy.fallback}</p></div>`;
+  };
 
   useEffect(() => {
     const THREE = window.THREE;
     const host = viewport.current;
     if (!host) return undefined;
     if (!THREE) {
-      host.innerHTML = `<div class="studio-fallback"><svg viewBox="0 0 240 280" role="img" aria-label="Panjabi preview"><path d="M75 42 96 32h48l21 10 34 24-19 38-19-10v143H79V94l-19 10-19-38z" fill="${fabric}" stroke="#4b1a2e" stroke-width="4"/><path d="M101 34q19 30 38 0M120 60v105" fill="none" stroke="${buttons === 'gold' ? '#d8b27a' : '#f8f3ea'}" stroke-width="8" stroke-linecap="round"/><path d="M81 225q39 18 78 0" fill="none" stroke="#d8b27a" stroke-width="3" stroke-dasharray="4 6"/></svg><p>${copy.fallback}</p></div>`;
+      host.innerHTML = fallbackMarkup();
       return undefined;
     }
 
@@ -55,13 +67,14 @@ export default function DesignStudio({ language, onUseDesign }) {
 
       const cloth = new THREE.MeshStandardMaterial({ color: fabric, roughness: 0.82, side: THREE.DoubleSide });
       const trim = new THREE.MeshStandardMaterial({ color: buttons === 'gold' ? '#d8b27a' : '#f8f3ea', metalness: buttons === 'gold' ? 0.45 : 0.05, roughness: 0.4 });
-      const bodyShape = [[0.17, 1.3], [0.4, 1.22], [0.5, 0.95], [0.5, 0.4], [0.56, -0.4], [0.65, -1.25]].map(([radius, height]) => new THREE.Vector2(radius, height));
+      const hem = garmentKind === 'blouse' ? -0.05 : garmentKind === 'kurti' ? -1.05 : garmentKind === 'salwar' ? -0.62 : -1.25;
+      const bodyShape = [[0.17, 1.3], [0.4, 1.22], [0.5, 0.95], [garmentKind === 'blouse' ? 0.52 : 0.5, 0.4], [0.56, -0.4], [0.65, hem]].map(([radius, height]) => new THREE.Vector2(radius, height));
       const body = new THREE.Mesh(new THREE.LatheGeometry(bodyShape, 48), cloth);
-      body.scale.z = 0.62;
-      body.position.y = -0.1;
+      body.scale.set(garmentKind === 'blouse' ? 1.08 : 1, garmentKind === 'blouse' ? 0.72 : 1, 0.62);
+      body.position.y = garmentKind === 'blouse' ? 0.35 : -0.1;
       group.add(body);
 
-      const sleeveLength = sleeve === 'full' ? 1.25 : 0.68;
+      const sleeveLength = sleeve === 'full' ? (garmentKind === 'blouse' ? 0.8 : 1.25) : 0.58;
       [-1, 1].forEach(side => {
         const sleeveMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, sleeveLength, 24, 1, true), cloth);
         sleeveMesh.geometry.translate(0, -sleeveLength / 2, 0);
@@ -69,6 +82,14 @@ export default function DesignStudio({ language, onUseDesign }) {
         sleeveMesh.rotation.z = side * 0.3;
         group.add(sleeveMesh);
       });
+
+      if (garmentKind === 'salwar') {
+        [-1, 1].forEach(side => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.78, 24), cloth);
+          leg.position.set(side * 0.19, -1.12, 0);
+          group.add(leg);
+        });
+      }
 
       if (collar === 'band') {
         const collarMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.13, 32, 1, true), cloth);
@@ -136,12 +157,12 @@ export default function DesignStudio({ language, onUseDesign }) {
         renderer.dispose();
       };
     } catch {
-      host.innerHTML = `<div class="studio-fallback"><svg viewBox="0 0 240 280" role="img" aria-label="Panjabi preview"><path d="M75 42 96 32h48l21 10 34 24-19 38-19-10v143H79V94l-19 10-19-38z" fill="${fabric}" stroke="#4b1a2e" stroke-width="4"/><path d="M101 34q19 30 38 0M120 60v105" fill="none" stroke="${buttons === 'gold' ? '#d8b27a' : '#f8f3ea'}" stroke-width="8" stroke-linecap="round"/><path d="M81 225q39 18 78 0" fill="none" stroke="#d8b27a" stroke-width="3" stroke-dasharray="4 6"/></svg><p>${copy.fallback}</p></div>`;
+      host.innerHTML = fallbackMarkup();
     }
     return undefined;
-  }, [fabric, sleeve, collar, buttons, copy.fallback]);
+  }, [fabric, sleeve, collar, buttons, garmentKind, garmentType, copy.fallback]);
 
-  const design = () => ({ fabric, sleeve, collar, buttons, label: `${fabrics.find(item => item.color === fabric)?.[language] || fabrics[0][language]}, ${copy[sleeve]} sleeve, ${copy[collar]} collar, ${copy[buttons]} buttons` });
+  const design = () => ({ garment: garmentType, fabric, sleeve, collar, buttons, label: `${garmentType} · ${fabrics.find(item => item.color === fabric)?.[language] || fabrics[0][language]}, ${copy[sleeve]} sleeve, ${copy[collar]} collar, ${copy[buttons]} buttons` });
 
   return <section className="design-studio-panel">
     <header className="design-studio-heading"><div><span className="studio-kicker">E-DORJI · DESIGN STUDIO</span><h2>{copy.title}</h2><p>{copy.intro}</p></div><span className="studio-live-pill">3D · LIVE</span></header>

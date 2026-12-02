@@ -54,6 +54,7 @@
   });
 
   const routeAfterLogin = user => {
+    try { sessionStorage.setItem('e-dorji-dashboard-user', JSON.stringify(user)); } catch {}
     if (user.permissions?.includes('ADMIN')) location.href = 'admin-dashboard.html';
     else if (new URLSearchParams(location.search).get('next') === 'become-tailor.html') location.href = 'become-tailor.html';
     else if (user.permissions?.includes('TAILOR')) location.href = 'customer-dashboard.html?mode=customer';
@@ -68,7 +69,7 @@
       const data = new FormData(form);
       const { user } = await request('/api/login', { method: 'POST', body: JSON.stringify({ email: data.get('identity'), password: data.get('password') }) });
       status.textContent = messages[language()].accountReady;
-      setTimeout(() => routeAfterLogin(user), 250);
+      routeAfterLogin(user);
     } catch (error) {
       status.textContent = error.message;
     }
@@ -78,8 +79,8 @@
     event.preventDefault();
     const form = event.currentTarget, data = new FormData(form), status = document.querySelector('#admin-login-status');
     try {
-      await request('/api/admin/login', { method: 'POST', body: JSON.stringify({ email: data.get('email'), password: data.get('password') }) });
-      location.href = 'admin-dashboard.html';
+      const { user } = await request('/api/admin/login', { method: 'POST', body: JSON.stringify({ email: data.get('email'), password: data.get('password') }) });
+      routeAfterLogin(user);
     } catch (error) { status.textContent = error.message; }
   });
 
