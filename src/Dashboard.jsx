@@ -60,6 +60,7 @@ export default function Dashboard({ role }) {
     window.addEventListener('e-dorji-language', sync);
     api('/api/session').then(async ({ user }) => {
       setSession(user);
+      setAuthReady(true);
       if (user && isAdmin) {
         const [appResult, customerResult, summaryResult, orderResult, notificationResult] = await Promise.all([api('/api/admin/applications'), api('/api/admin/customers'), api('/api/admin/summary'), api('/api/orders'), api('/api/notifications')]);
         setApplications(appResult.applications);
@@ -81,7 +82,6 @@ export default function Dashboard({ role }) {
           setTailorProducts(productsResult.items || []);
         }
       }
-      setAuthReady(true);
     }).catch(() => setAuthReady(true));
     return () => window.removeEventListener('e-dorji-language', sync);
   }, [isAdmin, isTailor]);

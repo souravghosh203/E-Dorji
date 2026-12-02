@@ -17,6 +17,7 @@
       wrong: 'That password does not match this account.',
       exists: 'An account with this email already exists. Please log in.',
       accountReady: 'Account created. Opening your dashboard…',
+      registrationReady: 'Your account is ready. Continue to login to open your dashboard.',
       accountUnavailable: 'Secure browser storage is unavailable. Please use a modern browser on localhost or HTTPS.',
       passwordMismatch: 'The passwords do not match. Please check them and try again.',
       applicationSaved: 'Your application has been saved in this browser for admin review. It has not been sent to a server.',
@@ -34,6 +35,7 @@
       wrong: 'এই পাসওয়ার্ডটি অ্যাকাউন্টের সঙ্গে মিলছে না।',
       exists: 'এই ইমেইলে একটি অ্যাকাউন্ট আছে। লগ ইন করুন।',
       accountReady: 'অ্যাকাউন্ট তৈরি হয়েছে। ড্যাশবোর্ড খোলা হচ্ছে…',
+      registrationReady: 'আপনার অ্যাকাউন্ট তৈরি হয়েছে। ড্যাশবোর্ড খুলতে লগ ইন করুন।',
       accountUnavailable: 'নিরাপদ ব্রাউজার স্টোরেজ পাওয়া যায়নি। আধুনিক ব্রাউজারে localhost বা HTTPS ব্যবহার করুন।',
       passwordMismatch: 'পাসওয়ার্ড দুটি মিলছে না। আবার যাচাই করুন।',
       applicationSaved: 'আপনার আবেদন এই ব্রাউজারে সংরক্ষিত হয়েছে এবং অ্যাডমিন পর্যালোচনা করতে পারবেন। এটি সার্ভারে পাঠানো হয়নি।',
@@ -120,6 +122,12 @@
     }
   });
 
+  const registerSuccessDialog = document.querySelector('#register-success-dialog');
+  document.querySelector('#register-success-ok')?.addEventListener('click', () => {
+    registerSuccessDialog?.close();
+    location.href = 'login.html';
+  });
+
   document.querySelector('#register-form')?.addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -132,9 +140,10 @@
     }
     try {
       const userData = Object.fromEntries(data.entries());
-      const { user } = await request('/api/register', { method: 'POST', body: JSON.stringify(userData) });
-      status.textContent = messages[language()].accountReady;
-      setTimeout(() => routeAfterLogin(user), 250);
+      await request('/api/register', { method: 'POST', body: JSON.stringify(userData) });
+      form.reset();
+      if (registerSuccessDialog?.showModal) registerSuccessDialog.showModal();
+      else status.textContent = messages[language()].registrationReady;
     } catch (error) {
       status.textContent = error.message;
     }
@@ -158,6 +167,29 @@
       const { user } = await request('/api/demo/customer?account=rafiq', { method: 'POST', body: '{}' });
       routeAfterLogin(user);
     } catch (error) { document.querySelector('#login-status').textContent = error.message; }
+  });
+
+  const aboutContactForm = document.querySelector('#about-contact-form');
+  aboutContactForm?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submit = form.querySelector('button[type="submit"]');
+    const status = document.querySelector('#about-contact-status');
+    const labels = window.siteCopy?.[language()] || {};
+    submit.disabled = true;
+    submit.textContent = labels.aboutContactSending || 'Sending…';
+    status.textContent = '';
+    try {
+      const data = Object.fromEntries(new FormData(form).entries());
+      await request('/api/contact', { method: 'POST', body: JSON.stringify(data) });
+      form.reset();
+      status.textContent = labels.aboutContactSent || 'Thanks. Your message has been sent.';
+    } catch (error) {
+      status.textContent = error.message || labels.aboutContactError || 'Your message could not be sent. Please try again later.';
+    } finally {
+      submit.disabled = false;
+      submit.textContent = labels.aboutContactSubmit || 'Send message';
+    }
   });
 
   const applicationForm = document.querySelector('#tailor-application-form');

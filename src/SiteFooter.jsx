@@ -14,8 +14,8 @@ export default function SiteFooter() {
   }, []);
 
   const links = [
-    { heading: labels.discover, items: [[labels.explore, 'e-dorji.html#tailors'], [labels.categories, 'e-dorji.html#all'], [labels.stories, 'about.html#our-work'], [labels.how, 'e-dorji.html#how']] },
-    { heading: labels.artisans, items: [[labels.join, 'become-tailor.html'], [labels.guide, 'become-tailor.html#application-title'], [labels.community, 'about.html#our-work']] },
+    { heading: labels.discover, items: [[labels.explore, 'e-dorji.html#tailors'], [labels.categories, 'e-dorji.html#all'], [labels.stories, 'about.html#development'], [labels.how, 'e-dorji.html#how']] },
+    { heading: labels.artisans, items: [[labels.join, 'become-tailor.html'], [labels.guide, 'become-tailor.html#application-title'], [labels.community, 'about.html#development']] },
     { heading: labels.support, items: [[labels.faqs, 'help.html#faqs'], [labels.contact, 'help.html#contact'], [labels.privacy, 'help.html#privacy'], [labels.terms, 'help.html#terms']] },
   ];
 

@@ -148,7 +148,7 @@ async function api(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const path = url.pathname;
   const method = req.method || 'GET';
-  if (['/api/register', '/api/login', '/api/admin/login', '/api/password-reset/request', '/api/password-reset/complete'].includes(path)) {
+  if (['/api/register', '/api/login', '/api/admin/login', '/api/password-reset/request', '/api/password-reset/complete', '/api/contact'].includes(path)) {
     const bucket = `${req.socket.remoteAddress}:${path}`;
     const current = loginLimits.get(bucket) || { count: 0, until: Date.now() + 15 * 60 * 1000 };
     if (current.until < Date.now()) { current.count = 0; current.until = Date.now() + 15 * 60 * 1000; }
@@ -157,6 +157,33 @@ async function api(req, res) {
   }
   try {
     if (path === '/api/config' && method === 'GET') return send(res, 200, { demoAccountsEnabled });
+    if (path === '/api/contact' && method === 'POST') {
+      const data = await body(req, 8192);
+      const name = String(data.name || '').trim();
+      const email = String(data.email || '').trim().toLowerCase();
+      const subject = String(data.subject || '').replace(/[\r\n]+/g, ' ').trim();
+      const message = String(data.message || '').trim();
+      if (name.length < 2 || name.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || subject.length < 2 || subject.length > 160 || message.length < 10 || message.length > 5000) {
+        return send(res, 400, { error: 'Enter a valid name, email address, subject, and message.' });
+      }
+      if (!process.env.E_DORJI_MAILER_URL || !process.env.E_DORJI_MAILER_TOKEN) {
+        return send(res, 503, { error: 'Contact email delivery is not configured yet.' });
+      }
+      const delivery = await fetch(process.env.E_DORJI_MAILER_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.E_DORJI_MAILER_TOKEN}` },
+        body: JSON.stringify({
+          to: process.env.E_DORJI_CONTACT_EMAIL || 'admin@edorji.com',
+          replyTo: email,
+          template: 'contact-message',
+          name,
+          subject,
+          message,
+        }),
+      });
+      if (!delivery.ok) return send(res, 503, { error: 'Contact email delivery is temporarily unavailable.' });
+      return send(res, 202, { ok: true });
+    }
     if (path === '/api/health' && method === 'GET') {
       await pool.query('SELECT 1');
       await checkStorage();
@@ -175,7 +202,7 @@ async function api(req, res) {
       const user = await createAccount({ name, email, phone, city, address: String(data.address || '').trim(), password });
       await audit(user, 'customer.registered', user.id);
       await notify(user.id, 'registration', 'Your E-Dorji customer account is ready.');
-      return send(res, 201, { user: await issueSession(user, res) });
+      return send(res, 201, { ok: true });
     }
     if (path === '/api/demo/customer' && method === 'POST' && demoAccountsEnabled) {
       const secondDemo = url.searchParams.get('account') === 'rafiq';

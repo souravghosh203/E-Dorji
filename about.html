@@ -2,12 +2,53 @@
 <html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>About us · E-দর্জি</title><link rel="icon" type="image/svg+xml" href="assets/e-dorji-icon.svg">
+<title>About us · E-Dorji</title><link rel="icon" type="image/svg+xml" href="assets/e-dorji-icon.svg">
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Serif+Bengali:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/portal.css"><script type="module" src="assets/portal.js"></script>
 </head>
 <body class="portal-page">
 <div id="site-nav-root" data-page="about"></div>
-<main class="portal-about"><p class="portal-kicker" data-copy="aboutKicker">About E-দর্জি</p><h1 data-copy="aboutTitle">Made to bring skilled hands and personal style closer.</h1><p class="about-lead" data-copy="aboutLead">E-দর্জি is a tailoring experience built around the people who make clothes and the people who wear them. We help customers discover local artisans, share clear design details, and keep prices and progress easy to follow.</p><div class="about-values"><article><h2 data-copy="value1Title">Craft comes first</h2><p data-copy="value1Copy">Find tailors by their specialties, portfolios, reviews and delivery times.</p></article><article><h2 data-copy="value2Title">Clear from the start</h2><p data-copy="value2Copy">Keep garment details, prices and timelines together, in writing.</p></article><article><h2 data-copy="value3Title">Made for Bangladesh</h2><p data-copy="value3Copy">Bring familiar garments, local tailoring and Bangla and English together.</p></article></div><section class="work-note" id="our-work"><div class="work-note-head"><p class="how-kicker" data-copy="workKicker">Made with care, from first sketch to final stitch</p><h2 data-copy="workTitle">A more thoughtful way to get dressed.</h2><p data-copy="workCopy">We bring customers and skilled local tailors together around clear ideas, fair quotes and the care that makes a garment feel like yours.</p></div><div class="work-values"><article><span>01</span><h3 data-copy="work1Title">People before patterns</h3><p data-copy="work1Copy">Every search starts with a real artisan’s skill, specialty and point of view.</p></article><article><span>02</span><h3 data-copy="work2Title">Clarity in every detail</h3><p data-copy="work2Copy">Design choices, prices and timelines stay easy to understand from the beginning.</p></article><article><span>03</span><h3 data-copy="work3Title">Made to be remembered</h3><p data-copy="work3Copy">The result is more than a garment: it is made for your life, your fit and your story.</p></article></div></section><p style="margin-top:38px"><a class="start-link" href="login.html"><span data-copy="getStartedCta">Get started</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 5l7 7-7 7"/></svg></a></p></main>
+<main class="portal-about">
+  <p class="portal-kicker" data-copy="aboutKicker">About E-Dorji</p>
+  <h1 data-copy="aboutTitle">About us</h1>
+  <p class="about-lead" data-copy="aboutLead">We are a small team building a simple connection between customers and local tailors in Bangladesh.</p>
+
+  <section class="about-details" aria-labelledby="about-details-title">
+    <p class="portal-kicker" data-copy="aboutDetailsKicker">A little about the project</p>
+    <h2 id="about-details-title" data-copy="aboutDetailsTitle">Built around local tailoring.</h2>
+    <p data-copy="aboutDetailsCopy">Our goal is to make it easier to discover skilled tailors, share ideas, and communicate clearly about a garment.</p>
+  </section>
+
+  <section class="about-development" id="development" aria-labelledby="about-development-title">
+    <div class="about-section-heading">
+      <p class="portal-kicker" data-copy="aboutDevelopmentKicker">Development</p>
+      <h2 id="about-development-title" data-copy="aboutDevelopmentTitle">Meet the people behind E-Dorji.</h2>
+    </div>
+    <div class="about-developers">
+      <article class="about-developer"><span>01</span><h3>Sourav Ghosh</h3><p>CSE · Daffodil International University</p></article>
+      <article class="about-developer"><span>02</span><h3>Amrito Ghosh</h3><p>Economics · Rabindra University</p></article>
+    </div>
+  </section>
+
+  <section class="about-contact" id="contact" aria-labelledby="about-contact-title">
+    <div class="about-section-heading">
+      <p class="portal-kicker" data-copy="aboutContactKicker">Contact</p>
+      <h2 id="about-contact-title" data-copy="aboutContactTitle">Send us a message.</h2>
+      <p data-copy="aboutContactCopy">Questions or feedback? Write to us using this form.</p>
+    </div>
+    <form class="about-contact-form" id="about-contact-form">
+      <label for="about-contact-name" data-copy="aboutContactNameLabel">Your name</label>
+      <input id="about-contact-name" name="name" autocomplete="name" maxlength="100" required>
+      <label for="about-contact-email" data-copy="aboutContactEmailLabel">Email address</label>
+      <input id="about-contact-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+      <label for="about-contact-subject" data-copy="aboutContactSubjectLabel">Subject</label>
+      <input id="about-contact-subject" name="subject" maxlength="160" required>
+      <label for="about-contact-message" data-copy="aboutContactMessageLabel">Message</label>
+      <textarea id="about-contact-message" name="message" rows="5" maxlength="5000" required></textarea>
+      <button type="submit" data-copy="aboutContactSubmit">Send message</button>
+      <p class="about-contact-status" id="about-contact-status" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+</main>
 <div id="site-footer-root"></div>
 <script type="module" src="/src/main.jsx"></script></body></html>
