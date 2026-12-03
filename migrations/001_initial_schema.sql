@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS orders (
   customer_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   tailor_name text NOT NULL,
   garment text NOT NULL,
+  fabric_provider text NOT NULL DEFAULT 'own' CHECK (fabric_provider IN ('own', 'tailor')),
   budget integer NOT NULL DEFAULT 0,
   needed_by text NOT NULL DEFAULT '',
   notes text NOT NULL DEFAULT '',
@@ -104,6 +105,16 @@ CREATE TABLE IF NOT EXISTS notifications (
   read_at text
 );
 CREATE INDEX IF NOT EXISTS notifications_user_created_idx ON notifications(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS tailor_messages (
+  id text PRIMARY KEY,
+  customer_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tailor_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  message text NOT NULL,
+  created_at text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tailor_messages_tailor_created_idx ON tailor_messages(tailor_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS tailor_messages_customer_created_idx ON tailor_messages(customer_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS password_resets (
   email text PRIMARY KEY,

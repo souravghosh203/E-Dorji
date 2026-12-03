@@ -52,6 +52,7 @@ export default function Dashboard({ role }) {
   const [application, setApplication] = useState(null);
   const [adminSummary, setAdminSummary] = useState(null);
   const [notifications, setNotifications] = useState([]);
+  const [tailorMessages, setTailorMessages] = useState([]);
   const [measurements, setMeasurements] = useState({});
   const [tailorProfile, setTailorProfile] = useState(null);
   const [tailorProducts, setTailorProducts] = useState([]);
@@ -107,8 +108,8 @@ export default function Dashboard({ role }) {
         setNotifications(notificationResult.notifications || []);
       } else {
         const requests = [api('/api/tailor-applications'), api('/api/notifications'), api(`/api/orders${isTailor ? '?mode=tailor' : ''}`), api('/api/saved-tailors'), api('/api/measurements'), api('/api/notification-preferences')];
-        if (isTailor) requests.push(api('/api/tailor-profile'), api('/api/tailor/ready-made'));
-        const [applicationResult, notificationResult, orderResult, savedResult, measurementResult, preferenceResult, profileResult, productsResult] = await Promise.all(requests);
+        if (isTailor) requests.push(api('/api/tailor-profile'), api('/api/tailor/ready-made'), api('/api/messages'));
+        const [applicationResult, notificationResult, orderResult, savedResult, measurementResult, preferenceResult, profileResult, productsResult, messagesResult] = await Promise.all(requests);
         if (!active) return;
         setApplication(applicationResult.application);
         setNotifications(notificationResult.notifications);
@@ -119,6 +120,7 @@ export default function Dashboard({ role }) {
         if (isTailor) {
           setTailorProfile(profileResult.profile);
           setTailorProducts(productsResult.items || []);
+          setTailorMessages(messagesResult.messages || []);
         }
       }
     };
@@ -149,22 +151,33 @@ export default function Dashboard({ role }) {
   }, []);
 
   useEffect(() => {
-    fetch('/api/public-tailors').then(response => response.ok ? response.json() : { tailors: [] }).then(result => {
+    if (!isTailor || tab !== 'messages') return;
+    const refreshMessages = () => api('/api/messages').then(result => setTailorMessages(result.messages || [])).catch(() => {});
+    refreshMessages();
+    const refreshTimer = window.setInterval(refreshMessages, 15000);
+    return () => window.clearInterval(refreshTimer);
+  }, [isTailor, tab]);
+
+  useEffect(() => {
+    const loadRegisteredTailors = () => fetch('/api/public-tailors').then(response => response.ok ? response.json() : { tailors: [] }).then(result => {
       const registered = (result.tailors || []).map(item => ({ name: item.name, nameBn: item.name, work: { en: [item.shopName, ...item.services].filter(Boolean).join(' · '), bn: [item.shopName, ...item.services].filter(Boolean).join(' · ') }, city: { en: item.city, bn: item.city }, rating: 'New', verified: true }));
       const registeredNames = new Set(registered.map(item => item.name.toLowerCase()));
       setMarketTailors([...tailors.filter(sample => !registeredNames.has(sample.name.toLowerCase())), ...directoryTailors.filter(sample => !registeredNames.has(sample.name.toLowerCase())), ...registered]);
     }).catch(() => {});
+    loadRegisteredTailors();
+    const refreshTailors = window.setInterval(loadRegisteredTailors, 30000);
     Promise.all(['/api/featured-work', '/api/ready-made'].map(path => fetch(path).then(response => response.ok ? response.json() : { items: [] }).then(result => result.items || []).catch(() => []))).then(([featuredItems, readyItems]) => {
       const featuredRates = featuredItems.map(item => ({ tailorSlug: item.tailorSlug || item.tailor?.slug, kind: item.craft?.kind, price: item.craft?.price }));
       const readyRates = readyItems.map(item => ({ tailorSlug: item.tailor?.slug || slugify(item.tailor?.name), kind: item.category === 'Panjabi' ? 'panjabi' : /girl|dress/i.test(item.category || '') ? 'kurti' : 'custom', price: item.price }));
       setTailorRates([...initialTailorRates, ...featuredRates, ...readyRates].filter(rate => rate.tailorSlug && Number.isFinite(Number(rate.price)) && Number(rate.price) > 0));
     });
+    return () => window.clearInterval(refreshTailors);
   }, []);
   const say = message => { setNotice(message); window.setTimeout(() => setNotice(''), 3000); };
   const navItems = isAdmin
     ? [['overview', labels.adminTabs[0]], ['orders', labels.adminTabs[1]], ['applications', labels.adminTabs[2]], ['customers', labels.adminTabs[3]], ['featured', labels.adminTabs[4]], ['tailors', 'All tailors']]
     : isTailor
-      ? [['overview', 'Overview'], ['orders', 'Work orders'], ['products', 'Add a product'], ['profile', 'Profile']]
+      ? [['overview', 'Overview'], ['orders', 'Work orders'], ['messages', 'Messages'], ['products', 'Add a product'], ['profile', 'Profile']]
       : [['overview', labels.tabLabels[0]], ['ready', 'Ready-made dress'], ['find', labels.tabLabels[2]], ['new', labels.tabLabels[3]], ['measurements', 'My measurements']];
 
   async function toggleSaved(tailorName) {
@@ -180,7 +193,7 @@ export default function Dashboard({ role }) {
     event.preventDefault();
     const form = event.currentTarget, data = new FormData(form);
     try {
-      const { order } = await api('/api/orders', { method: 'POST', body: JSON.stringify({ tailor: data.get('tailor'), garment: data.get('garment'), budget: data.get('budget'), neededBy: data.get('neededBy'), notes: data.get('notes'), design: attachedDesign }) });
+      const { order } = await api('/api/orders', { method: 'POST', body: JSON.stringify({ tailor: data.get('tailor'), garment: data.get('garment'), fabricProvider: data.get('fabricProvider'), budget: data.get('budget'), neededBy: data.get('neededBy'), notes: data.get('notes'), design: attachedDesign }) });
       setOrders(current => [order, ...current]);
       localStorage.removeItem('e-dorji-active-design'); setAttachedDesign(null);
       form.reset(); setProductOrder(null); setOrderGarment(''); setStudioGarmentType(''); setOrderTailor(''); setOrderBudget(''); setTab('orders'); say(labels.requestSuccess);
@@ -338,17 +351,17 @@ export default function Dashboard({ role }) {
   function orderTable(items, admin = false) {
     if (!items.length) return <div className="dash-empty"><span>✂</span><h3>{labels.noOrders}</h3><p>{labels.noOrdersCopy}</p>{!admin && <button className="dash-primary" onClick={() => setTab('new')}>{labels.newOrder}</button>}</div>;
     return <div className="dash-order-list">{items.map(order => <article className="dash-order" key={order.id}>
-      <div className="dash-order-main"><span className="dash-order-type">{order.garment}</span><h3>{order.tailor}</h3><p>{(admin || isTailor) && <><b>{labels.customer}:</b> {order.customerName} · </>}{order.design?.label ? <><b>{labels.design}:</b> {order.design.label} · </> : null}{order.notes || labels.empty}</p><small>{new Date(order.createdAt).toLocaleDateString(language === 'bn' ? 'bn-BD' : 'en-BD')}{order.neededBy ? ` · ${labels.neededBy}: ${order.neededBy}` : ''}</small></div>
+      <div className="dash-order-main"><span className="dash-order-type">{order.garment}</span><h3>{order.tailor} <span className="tailor-blue-tick" title="Verified tailor" aria-label="Verified tailor">✓</span></h3><p>{(admin || isTailor) && <><b>{labels.customer}:</b> {order.customerName} · </>}<b>{labels.fabricProvider}:</b> {labels.fabricProviders[order.fabricProvider] || labels.empty} · {order.design?.label ? <><b>{labels.design}:</b> {order.design.label} · </> : null}{order.notes || labels.empty}</p><small>{new Date(order.createdAt).toLocaleDateString(language === 'bn' ? 'bn-BD' : 'en-BD')}{order.neededBy ? ` · ${labels.neededBy}: ${order.neededBy}` : ''}</small></div>
       <div className="dash-order-side"><strong>{order.budget ? `৳${Number(order.budget).toLocaleString()}` : labels.empty}</strong>{admin || isTailor ? <select value={order.status} onChange={event => updateOrder(order.id, event.target.value)} aria-label={`${labels.status}: ${order.garment}`}>{['New request','Proposal sent','Production started','Ready for fitting','Delivered','Cancelled'].map(status => <option key={status} value={status}>{status}</option>)}</select> : <span className="dash-status">{localizedStatus(order.status)}</span>}</div>
     </article>)}</div>;
   }
 
   function tailorCards(names = null) {
-    const list = names ? tailors.filter(tailor => names.includes(tailor.name)) : visibleTailors;
+    const list = names ? marketTailors.filter(tailor => names.includes(tailor.name)) : visibleTailors;
     if (!list.length) return <div className="dash-empty"><span>♡</span><h3>{labels.noSaved}</h3><p>{labels.noSavedCopy}</p><button className="dash-secondary" onClick={() => setTab('find')}>{labels.browseAll}</button></div>;
     return <div className="dash-tailor-grid">{list.map(tailor => {
       const saved = favoriteNames.includes(tailor.name);
-      return <article className="dash-tailor-card" key={tailor.name}><div className="dash-tailor-avatar">{(language === 'bn' ? tailor.nameBn : tailor.name).slice(0, 1)}</div><div className="dash-tailor-rating">{tailor.rating === 'New' ? 'NEW' : `★ ${tailor.rating}`}</div><h3>{language === 'bn' ? tailor.nameBn : tailor.name} {tailor.verified && <span className="verification-badge" title="Approved tailor">✓</span>}</h3><p>{tailor.work[language]}</p><small>{tailor.city[language]}</small><button className={saved ? 'dash-secondary' : 'dash-primary'} onClick={() => toggleSaved(tailor.name)}>{saved ? labels.unsave : labels.save}</button></article>;
+      return <article className="dash-tailor-card" key={tailor.name}><div className="dash-tailor-avatar">{(language === 'bn' ? tailor.nameBn : tailor.name).slice(0, 1)}</div><div className="dash-tailor-rating">{tailor.rating === 'New' ? 'NEW' : `★ ${tailor.rating}`}</div><h3>{language === 'bn' ? tailor.nameBn : tailor.name} <span className="tailor-blue-tick" title="Verified tailor" aria-label="Verified tailor">✓</span></h3><p>{tailor.work[language]}</p><small>{tailor.city[language]}</small><a className="dash-secondary" href={`tailor-profile.html?tailor=${encodeURIComponent(tailor.slug || slugify(tailor.name))}`}>{language === 'bn' ? 'প্রোফাইল দেখুন' : 'View profile'} ↗</a><button className={saved ? 'dash-secondary' : 'dash-primary'} onClick={() => toggleSaved(tailor.name)}>{saved ? labels.unsave : labels.save}</button></article>;
     })}</div>;
   }
 
@@ -362,7 +375,7 @@ export default function Dashboard({ role }) {
     <aside className="dash-sidebar">
       <a className="dash-brand" href={isAdmin ? 'admin-dashboard.html' : isTailor ? 'tailor-dashboard.html' : 'customer-dashboard.html'} aria-label={`${isAdmin ? 'Admin' : isTailor ? 'Tailor' : 'Customer'} dashboard overview`}><img src="assets/e-dorji-logo.svg" alt="E-Dorji"/></a>
       <p className="dash-sidebar-label">{isAdmin ? labels.eyebrowAdmin : labels.eyebrowCustomer}</p>
-      <nav aria-label={isAdmin ? 'Admin management' : 'Customer management'}>{navItems.map(([key, text]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}><span className="dash-nav-icon" aria-hidden="true">{({ overview: '◫', orders: '▤', find: '⌕', ready: '◈', studio: '✦', new: '+', products: '＋', saved: '♡', profile: '◉', applications: '✂', customers: '♙', featured: '✦', tailors: '✂' })[key]}</span><span className="dash-nav-label">{text}</span></button>)}</nav>
+      <nav aria-label={isAdmin ? 'Admin management' : 'Customer management'}>{navItems.map(([key, text]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}><span className="dash-nav-icon" aria-hidden="true">{({ overview: '◫', orders: '▤', find: '⌕', ready: '◈', studio: '✦', new: '+', products: '＋', saved: '♡', profile: '◉', measurements: '📏', messages: '✉', applications: '✂', customers: '♙', featured: '✦', tailors: '✂' })[key]}</span><span className="dash-nav-label">{text}</span></button>)}</nav>
     </aside>
     <section className="dash-content">
       {tab === 'overview' && !isAdmin && !isTailor && <FeaturedWork />}
@@ -376,6 +389,7 @@ export default function Dashboard({ role }) {
       <div className="dash-overview-grid"><section className="dash-panel"><div className="dash-panel-head"><h2>{isAdmin ? labels.manageOrders : isTailor ? 'Recent work requests' : labels.recentOrders}</h2><button onClick={() => setTab('orders')}>{isTailor ? 'Work orders' : labels.orders} →</button></div>{userOrders.length ? orderTable(userOrders.slice(0, 3), isAdmin) : <div className="dash-empty compact"><h3>{labels.noOrders}</h3><p>{labels.noOrdersCopy}</p></div>}</section><section className="dash-panel dash-start-panel"><span>✦</span><h2>{isTailor ? 'Grow your tailor profile' : labels.quickStart}</h2><p>{isTailor ? 'Keep your services and availability up to date for customers.' : labels.quickStartCopy}</p><button className="dash-primary" onClick={() => setTab(isAdmin ? 'applications' : isTailor ? 'profile' : 'new')}>{isAdmin ? labels.applications : isTailor ? 'Edit tailor profile' : labels.browse}</button></section></div>
       </>}
       {tab === 'orders' && <section className="dash-panel full"><div className="dash-panel-head"><div><h2>{isAdmin ? labels.manageOrders : isTailor ? 'Work orders' : labels.orders}</h2><p>{isAdmin ? labels.demoNotice : labels.noOrdersCopy}</p></div>{!isAdmin && !isTailor && <button className="dash-primary" onClick={() => setTab('new')}>+ {labels.newOrder}</button>}</div>{orderTable(userOrders, isAdmin)}</section>}
+      {isTailor && tab === 'messages' && <section className="dash-panel full"><div className="dash-panel-head"><div><h2>Customer messages</h2><p>Messages sent to you from your tailor profile.</p></div></div>{tailorMessages.length ? <div className="dash-application-list">{tailorMessages.map(message => <article className="dash-application" key={message.id}><div><h3>{message.customerName}</h3><small>{message.customerEmail} · {new Date(message.createdAt).toLocaleString(language === 'bn' ? 'bn-BD' : 'en-BD')}</small><p>{message.message}</p></div></article>)}</div> : <div className="dash-empty"><span>✉</span><h3>No customer messages yet</h3><p>Customers can send you a message from your public tailor profile.</p></div>}</section>}
       {tab === 'find' && <section className="dash-panel full"><div className="dash-panel-head"><div><h2>{labels.findTailors}</h2><p>{labels.browseAll}</p></div><input className="dash-search" value={filter} onChange={event => setFilter(event.target.value)} placeholder={labels.specialty}/></div>{tailorCards()}</section>}
       {tab === 'ready' && !isAdmin && !isTailor && <ReadyMade onHire={hireFromReadyMade}/>}
       {tab === 'saved' && <section className="dash-panel full"><div className="dash-panel-head"><div><h2>{labels.saved}</h2><p>{labels.noSavedCopy}</p></div></div>{tailorCards(favoriteNames)}</section>}
@@ -383,6 +397,7 @@ export default function Dashboard({ role }) {
         <label>{labels.garment}<select name="garment" required value={orderGarment} onChange={event => { const garment = event.target.value; setOrderGarment(garment); setStudioGarmentType(garment); if (attachedDesign) { localStorage.removeItem('e-dorji-active-design'); setAttachedDesign(null); } if (orderTailor) setOrderBudget(estimateTailorBudget(orderTailor, garment)); }}><option value="" disabled>{labels.chooseGarment}</option>{productOrder && !labels.garments.includes(productOrder.garment) && <option value={productOrder.garment}>{productOrder.garment}</option>}{labels.garments.map(garment => <option key={garment}>{garment}</option>)}</select></label>
         {orderGarment && <div className="order-design-studio"><DesignStudio key={selectedStudioType} language={language} garmentType={selectedStudioType} garmentKind={studioGarmentKind} onUseDesign={useDesign}/></div>}
         <label>{labels.tailor}<select name="tailor" required value={orderTailor} onChange={event => { const tailorName = event.target.value; setOrderTailor(tailorName); setOrderBudget(estimateTailorBudget(tailorName, selectedStudioType)); }}><option value="" disabled>{labels.chooseTailor}</option>{productOrder && !marketTailors.some(tailor => tailor.name === productOrder.tailor) && <option value={productOrder.tailor}>{productOrder.tailor}</option>}{marketTailors.map(tailor => <option key={tailor.name} value={tailor.name}>{language === 'bn' ? tailor.nameBn : tailor.name}</option>)}</select></label>
+        <label>{labels.fabricProvider}<select name="fabricProvider" required defaultValue=""><option value="" disabled>{labels.chooseFabricProvider}</option><option value="own">{labels.fabricProviders.own}</option><option value="tailor">{labels.fabricProviders.tailor}</option></select></label>
         <div className="dash-form-row"><label>{labels.budget}<input name="budget" type="number" min="1" step="1" value={orderBudget} readOnly required placeholder="Choose a tailor to see the fixed amount"/><small className="fixed-price-note">Fixed tailor price · non-negotiable</small></label><label>{labels.neededBy}<input name="neededBy" type="date"/></label></div>
         {attachedDesign && <div className="attached-design"><span className="attached-design-chip" style={{ background: attachedDesign.fabric }}></span><div><b>{labels.attachedDesign}</b><small>{attachedDesign.label}</small></div><button type="button" onClick={() => { localStorage.removeItem('e-dorji-active-design'); setAttachedDesign(null); }}>{labels.removeDesign}</button></div>}
         <label>{labels.orderNotes}<textarea name="notes" rows="4" defaultValue={productOrder?.notes || ''} placeholder={labels.orderNotesPlaceholder}/></label>

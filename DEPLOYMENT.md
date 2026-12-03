@@ -7,6 +7,8 @@ Follow [MIGRATION_GUIDE.md](./MIGRATION_GUIDE.md) for the full beginner walkthro
 Important project files:
 
 - `migrations/001_initial_schema.sql` — repeatable PostgreSQL schema setup.
+- `migrations/003_order_fabric_provider.sql` — adds fabric provider to an existing orders table.
+- `migrations/004_tailor_messages.sql` — adds customer-to-tailor direct messages.
 - `scripts/migrate-sqlite-to-postgres.js` — read-only dry run by default; requires `--apply` and typing `MIGRATE` to write data.
 - `scripts/setup-storage.js` — creates/checks the private Storage bucket.
 - `.env.example` — placeholder-only local environment template.

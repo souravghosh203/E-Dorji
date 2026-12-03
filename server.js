@@ -605,14 +605,14 @@ async function api(req, res) {
     if (path === '/api/orders' && method === 'POST') {
       const user = await requireUser(req, res); if (!user) return;
       if (user.is_admin) return send(res, 403, { error: 'Admin accounts cannot place customer orders.' });
-      const data = await body(req), tailorName = String(data.tailor || '').trim(), garment = String(data.garment || '').trim();
+      const data = await body(req), tailorName = String(data.tailor || '').trim(), garment = String(data.garment || '').trim(), fabricProvider = String(data.fabricProvider || '');
       const budget = await fixedOrderAmount(tailorName, garment);
       const neededBy = String(data.neededBy || '').slice(0, 10), notes = String(data.notes || '').trim().slice(0, 4000);
-      if (tailorName.length < 2 || garment.length < 2 || (neededBy && !/^\d{4}-\d{2}-\d{2}$/.test(neededBy))) return send(res, 400, { error: 'Choose a tailor and garment, then check the requested date.' });
+      if (tailorName.length < 2 || garment.length < 2 || !['own', 'tailor'].includes(fabricProvider) || (neededBy && !/^\d{4}-\d{2}-\d{2}$/.test(neededBy))) return send(res, 400, { error: 'Choose a tailor, garment, and fabric provider, then check the requested date.' });
       if (!Number.isSafeInteger(budget) || budget < 1 || budget > 10000000) return send(res, 400, { error: 'A fixed price is not available for this tailor and garment yet.' });
       const design = JSON.stringify(data.design && typeof data.design === 'object' ? data.design : {});
       const orderId = randomBytes(16).toString('hex'), time = nowIso();
-      await db.prepare('INSERT INTO orders (id,customer_id,tailor_name,garment,budget,needed_by,notes,design,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?, ?,?,?,?)').run(orderId, user.id, tailorName, garment, budget, neededBy, notes, design, 'New request', time, time);
+      await db.prepare('INSERT INTO orders (id,customer_id,tailor_name,garment,fabric_provider,budget,needed_by,notes,design,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(orderId, user.id, tailorName, garment, fabricProvider, budget, neededBy, notes, design, 'New request', time, time);
       const tailor = await db.prepare('SELECT id FROM users WHERE lower(name)=lower(?) AND is_admin=FALSE').get(tailorName);
       if (tailor) await notify(tailor.id, 'order_request', `New ${garment} request from ${user.name}.`);
       await audit(user, 'order.created', orderId);
@@ -630,6 +630,30 @@ async function api(req, res) {
       if (!isOwner) await notify(order.customer_id, 'order_updated', `Your ${order.garment} order is now: ${status}.`);
       await audit(user, 'order.status_changed', order.id);
       return send(res, 200, { order: orderJson(await db.prepare('SELECT o.*,u.name AS customer_name,u.email AS customer_email FROM orders o JOIN users u ON u.id=o.customer_id WHERE o.id=?').get(order.id)) });
+    }
+    if (path === '/api/messages' && method === 'GET') {
+      const user = await requireUser(req, res); if (!user) return;
+      if (!(await publicUser(user)).permissions.includes('TAILOR')) return send(res, 403, { error: 'Only approved tailors can view tailor messages.' });
+      const rows = await db.prepare(`SELECT m.id,m.message,m.created_at,u.name AS customer_name,u.email AS customer_email
+        FROM tailor_messages m JOIN users u ON u.id=m.customer_id
+        WHERE m.tailor_id=? ORDER BY m.created_at DESC`).all(user.id);
+      return send(res, 200, { messages: rows.map(row => ({ id: row.id, message: row.message, customerName: row.customer_name, customerEmail: row.customer_email, createdAt: row.created_at })) });
+    }
+    if (path === '/api/messages' && method === 'POST') {
+      const user = await requireUser(req, res); if (!user) return;
+      if (user.is_admin || !(await publicUser(user)).permissions.includes('CUSTOMER')) return send(res, 403, { error: 'Log in with a customer account to message a tailor.' });
+      const data = await body(req), tailorSlug = String(data.tailor || '').trim(), message = String(data.message || '').trim().slice(0, 3000);
+      if (!/^[a-z0-9-]{3,100}$/i.test(tailorSlug) || message.length < 2) return send(res, 400, { error: 'Choose a tailor and write a message of at least 2 characters.' });
+      const approvedTailors = await db.prepare(`SELECT u.id,u.name FROM users u
+        JOIN tailor_applications a ON a.user_id=u.id
+        WHERE u.is_admin=FALSE AND u.tailor_suspended=FALSE AND a.status='APPROVED'`).all();
+      const tailor = approvedTailors.find(item => slugify(item.name) === tailorSlug);
+      if (!tailor) return send(res, 404, { error: 'This approved tailor profile cannot receive messages.' });
+      const messageId = randomBytes(16).toString('hex'), createdAt = nowIso();
+      await db.prepare('INSERT INTO tailor_messages (id,customer_id,tailor_id,message,created_at) VALUES (?,?,?,?,?)').run(messageId, user.id, tailor.id, message, createdAt);
+      await notify(tailor.id, 'customer_message', `New message from ${user.name}.`);
+      await audit(user, 'tailor.message_sent', messageId);
+      return send(res, 201, { message: { id: messageId, createdAt } });
     }
     if (path === '/api/saved-tailors' && method === 'GET') {
       const user = await requireUser(req, res); if (!user) return;
@@ -800,7 +824,7 @@ function applicationJson(row) {
   return { id: row.id, userId: row.user_id, name: row.name, email: row.email, phone: row.phone, city: row.city, experience: row.experience, specialties: JSON.parse(row.specialties), workshop: row.workshop, portfolio: row.portfolio, introduction: row.introduction, status: row.status, reviewMessage: row.review_message, internalNote: row.internal_note, submittedAt: row.submitted_at, reviewedAt: row.reviewed_at };
 }
 function orderJson(row) {
-  return { id: row.id, customerId: row.customer_id, customerName: row.customer_name, customerEmail: row.customer_email, tailor: row.tailor_name, garment: row.garment, budget: row.budget, neededBy: row.needed_by, notes: row.notes, design: JSON.parse(row.design || '{}'), status: row.status, createdAt: row.created_at, updatedAt: row.updated_at };
+  return { id: row.id, customerId: row.customer_id, customerName: row.customer_name, customerEmail: row.customer_email, tailor: row.tailor_name, garment: row.garment, fabricProvider: row.fabric_provider || 'own', budget: row.budget, neededBy: row.needed_by, notes: row.notes, design: JSON.parse(row.design || '{}'), status: row.status, createdAt: row.created_at, updatedAt: row.updated_at };
 }
 function tailorProfileJson(row) {
   return { shopName: row.shop_name, biography: row.biography, services: JSON.parse(row.services || '[]'), portfolio: JSON.parse(row.portfolio || '[]'), availability: row.availability, public: Boolean(row.public), verification: row.verification };

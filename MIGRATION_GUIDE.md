@@ -40,7 +40,8 @@ Do not upload either database copy to GitHub or send it here. The importer reads
 3. Click **New query**.
 4. In VS Code, open `migrations/001_initial_schema.sql`, select all, and copy it.
 5. Paste the full SQL into the Supabase editor and click **Run**.
-6. Confirm the editor reports success. It creates the app tables and indexes, including object-path columns for private uploaded images. It does not copy your SQLite data yet.
+6. Repeat steps 4–5 with `migrations/003_order_fabric_provider.sql` and `migrations/004_tailor_messages.sql` to update existing orders and add the tailor inbox.
+7. Confirm the editor reports success. The schema files create/update the app tables and indexes, including object-path columns for private uploaded images. They do not copy your SQLite data yet.
 
 You can rerun the schema file safely; it uses `CREATE TABLE/INDEX IF NOT EXISTS` and does not delete records.
 

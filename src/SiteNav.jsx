@@ -52,7 +52,10 @@ export default function SiteNav({ page = 'home' }) {
   }, [dark]);
 
   useEffect(() => {
-    fetch('/api/public-tailors').then(response => response.ok ? response.json() : { tailors: [] }).then(result => setRegisteredTailors(result.tailors || [])).catch(() => {});
+    const loadTailors = () => fetch('/api/public-tailors').then(response => response.ok ? response.json() : { tailors: [] }).then(result => setRegisteredTailors(result.tailors || [])).catch(() => {});
+    loadTailors();
+    const refreshTailors = window.setInterval(loadTailors, 30000);
+    return () => window.clearInterval(refreshTailors);
   }, []);
 
   useEffect(() => {
@@ -152,7 +155,7 @@ export default function SiteNav({ page = 'home' }) {
         </form>
         {searchOpen && <div className="search-results" role="listbox" aria-label={labels.searchLabel}>
           {matches.length ? matches.map(tailor => <button className="search-result" key={tailor.name} type="button" role="option" aria-selected="false" onClick={() => { window.location.href = `tailor-profile.html?tailor=${encodeURIComponent(slugFor(tailor))}`; }}>
-            <span className="result-name">{language === 'bn' ? tailor.nameBn : tailor.name}{tailor.verified && <span className="verification-badge" title="Approved tailor">✓</span>}</span>
+            <span className="result-name">{language === 'bn' ? tailor.nameBn : tailor.name} <span className="tailor-blue-tick" title="Verified tailor" aria-label="Verified tailor">✓</span></span>
             <span className="result-meta">{tailor.work[language]} <span>·</span> {tailor.city[language]}</span>
             <span className="result-rating">★ {tailor.rating}</span>
           </button>) : <p className="search-empty">{language === 'bn' ? 'কোনো দর্জি খুঁজে পাওয়া যায়নি' : 'No tailors found'}</p>}

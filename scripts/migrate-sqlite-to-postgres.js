@@ -12,7 +12,7 @@ const tables = [
   { name: 'sessions', key: ['token_hash'], columns: ['token_hash','user_id','expires_at','created_at'] },
   { name: 'tailor_applications', key: ['id'], columns: ['id','user_id','experience','specialties','workshop','portfolio','introduction','status','review_message','internal_note','submitted_at','reviewed_at'] },
   { name: 'tailor_profiles', key: ['user_id'], columns: ['user_id','shop_name','biography','services','portfolio','availability','public','verification'], bools: ['public'] },
-  { name: 'orders', key: ['id'], columns: ['id','customer_id','tailor_name','garment','budget','needed_by','notes','design','status','created_at','updated_at'] },
+  { name: 'orders', key: ['id'], columns: ['id','customer_id','tailor_name','garment','fabric_provider','budget','needed_by','notes','design','status','created_at','updated_at'], optionalDefaults: { fabric_provider: 'own' } },
   { name: 'saved_tailors', key: ['user_id','tailor_name'], columns: ['user_id','tailor_name','created_at'] },
   { name: 'measurements', key: ['user_id'], columns: ['user_id','values_json','updated_at'] },
   { name: 'notification_preferences', key: ['user_id'], columns: ['user_id','preferences_json','updated_at'] },
@@ -40,7 +40,7 @@ for (const table of tables) {
   if (!present) throw new Error(`Required SQLite table is missing: ${table.name}`);
   const actual = new Set(sqlite.prepare(`PRAGMA table_info("${table.name}")`).all().map(column => column.name));
   if (table.image) for (const column of [table.image.bytes, table.image.type]) if (!actual.has(column)) throw new Error(`Required image column ${table.name}.${column} is missing from the SQLite source.`);
-  for (const column of table.columns) if (!actual.has(column) && !(table.image && column === table.image.path)) {
+  for (const column of table.columns) if (!actual.has(column) && !(table.image && column === table.image.path) && !(table.optionalDefaults && column in table.optionalDefaults)) {
     // Object-path columns are created only in PostgreSQL; source SQLite stores the corresponding image bytes.
     if (column !== table.image?.path) throw new Error(`Required column ${table.name}.${column} is missing from the SQLite source.`);
   }
@@ -98,6 +98,7 @@ try {
     let copied = 0;
     for (const sourceRow of source.get(table.name)) {
       const row = { ...sourceRow };
+      for (const [field, fallback] of Object.entries(table.optionalDefaults || {})) row[field] ??= fallback;
       if (table.image) {
         row[table.image.path] = imagePaths.get(`${table.name}:${row[table.key[0]]}`) || null;
         delete row[table.image.bytes];

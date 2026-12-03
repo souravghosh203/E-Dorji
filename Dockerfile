@@ -16,7 +16,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY server.js ./server.js
 COPY src/data ./src/data
-COPY src/db.js src/storage.js ./src/
+COPY src/db.js src/storage.js src/sql.js ./src/
 COPY --from=build /app/dist ./dist
 
 EXPOSE 10000

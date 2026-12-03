@@ -51,7 +51,7 @@ export function ReadyMadeCard({ item, onHire, language = 'en' }) {
         <div className="ready-title-row"><h3>{item.title}</h3><strong>{taka(item.price)}</strong></div>
         <p>{item.description}</p>
         <div className="ready-meta"><span>◷ {item.time || item.days || (bn ? 'দর্জির সঙ্গে সময় ঠিক করুন' : 'Made to order')}</span></div>
-        <div className="ready-maker"><span className="ready-avatar">{String(tailorName).slice(0, 1)}</span><a href={`tailor-profile.html?tailor=${encodeURIComponent(tailorSlug)}`}>{tailorName} <small>{bn ? 'প্রোফাইল দেখুন' : 'View profile'} ↗</small></a></div>
+        <div className="ready-maker"><span className="ready-avatar">{String(tailorName).slice(0, 1)}</span><a href={`tailor-profile.html?tailor=${encodeURIComponent(tailorSlug)}`}>{tailorName} <span className="tailor-blue-tick" title="Verified tailor" aria-label="Verified tailor">✓</span> <small>{bn ? 'প্রোফাইল দেখুন' : 'View profile'} ↗</small></a></div>
         <div className="ready-card-actions"><button type="button" className="ready-details-button" onClick={() => setDialogMode('details')}>{bn ? 'বিস্তারিত ও রিভিউ' : 'Details & reviews'}</button><button type="button" className="ready-hire-button" onClick={() => onHire(item, tailorName)}>{bn ? 'দর্জি নিয়োগ' : 'Hire tailor'}</button></div>
       </div>
     </article>
@@ -76,7 +76,7 @@ function ReadyMadeDialog({ item, onClose }) {
       <div className="ready-detail-layout">
         <div className="ready-detail-main">
           <div className="ready-detail-art">{item.imageUrl || item.image ? <img src={item.imageUrl || item.image} alt={item.title}/> : <GarmentPreview item={item} color={item.previewColor}/>}</div>
-          <dl className="ready-detail-facts"><div><dt>Category</dt><dd>{item.category}</dd></div><div><dt>Price</dt><dd>{taka(item.price)}</dd></div><div><dt>Making time</dt><dd>{item.time || item.days || 'Confirm with tailor'}</dd></div><div><dt>Tailor</dt><dd><a className="ready-detail-tailor-link" href={`tailor-profile.html?tailor=${encodeURIComponent(tailorSlug)}`}>{tailorName}</a></dd></div></dl>
+          <dl className="ready-detail-facts"><div><dt>Category</dt><dd>{item.category}</dd></div><div><dt>Price</dt><dd>{taka(item.price)}</dd></div><div><dt>Making time</dt><dd>{item.time || item.days || 'Confirm with tailor'}</dd></div><div><dt>Tailor</dt><dd><a className="ready-detail-tailor-link" href={`tailor-profile.html?tailor=${encodeURIComponent(tailorSlug)}`}>{tailorName} <span className="tailor-blue-tick" title="Verified tailor" aria-label="Verified tailor">✓</span></a></dd></div></dl>
           <p className="ready-detail-description">{item.description}</p>
         </div>
         <PostReviews type="ready-made" postId={item.id} sampleReviews={sampleReviews}/>

@@ -6,6 +6,7 @@ import siteCopy from './data/site-copy.json';
 import dashboardCopy from './data/dashboard-copy.json';
 import './site-nav.css';
 import './site-footer.css';
+import './tailor-blue-tick.css';
 
 window.siteCopy = siteCopy;
 const profileMount = document.getElementById('tailor-profile-root');
@@ -59,3 +60,4 @@ if (profileMount) {
     createRoot(profileMount).render(<TailorProfile />);
   });
 }
+

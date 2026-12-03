@@ -1,0 +1,12 @@
+.artisan-message-panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.8fr);gap:28px;align-items:start;margin:28px 0;padding:26px;border:1px solid var(--line);border-radius:20px;background:var(--card)}
+.artisan-message-panel h2{margin:0;font:400 clamp(27px,3vw,36px)/1.1 Newsreader,serif}
+.artisan-message-panel>div>p:last-child{max-width:540px;margin:10px 0 0;color:var(--mute);font-size:13px;line-height:1.6}
+.artisan-message-panel form{display:grid;gap:9px}
+.artisan-message-panel label{font-size:12px;font-weight:600}
+.artisan-message-panel textarea{width:100%;box-sizing:border-box;resize:vertical;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:13px}
+.artisan-message-panel button{justify-self:start;padding:11px 17px;border:0;border-radius:999px;background:var(--t1);color:#fff;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.artisan-message-panel button:disabled{opacity:.55;cursor:wait}
+.artisan-message-status{margin:0;color:var(--t1);font-size:12px;line-height:1.5}
+.artisan-message-status a{margin-left:5px;color:var(--t1);font-weight:700}
+.dash-tailor-card>a{display:inline-flex;align-items:center;gap:5px;margin:12px 0 0;padding:8px 11px;text-decoration:none;font-size:10px}
+@media(max-width:700px){.artisan-message-panel{grid-template-columns:1fr;gap:18px;padding:19px}}
