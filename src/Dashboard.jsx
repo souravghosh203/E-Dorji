@@ -8,6 +8,7 @@ import FeaturedWork from './FeaturedWork.jsx';
 import FeaturedWorkManager from './FeaturedWorkManager.jsx';
 import AdminTailorModeration from './AdminTailorModeration.jsx';
 import ReadyMade, { TailorReadyMadeManager } from './ReadyMade.jsx';
+import logo from '../assets/e-dorji-logo.svg';
 
 const read = (key, fallback) => {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -367,13 +368,13 @@ export default function Dashboard({ role }) {
 
   const heading = useMemo(() => navItems.find(item => item[0] === tab)?.[1] || (tab === 'profile' ? (isTailor ? 'Tailor profile' : 'Account profile') : tab === 'settings' ? 'Security & settings' : tab === 'notifications' ? 'Notifications' : labels.overview), [navItems, tab, labels.overview, isTailor]);
 
-  if (!authReady) return <main className="dash-gate"><div><img src="assets/e-dorji-logo.svg" alt="E-Dorji"/><p>Loading your secure account…</p></div></main>;
+  if (!authReady) return <main className="dash-gate"><div><img src={logo} alt="E-Dorji"/><p>Loading your secure account…</p></div></main>;
   const hasPermission = isAdmin ? session?.permissions?.includes('ADMIN') : isTailor ? session?.permissions?.includes('TAILOR') : session?.permissions?.includes('CUSTOMER');
-  if (!activeUser || !hasPermission) return <main className="dash-gate"><div><img src="assets/e-dorji-logo.svg" alt="E-Dorji"/><h1>{isAdmin ? 'Administrator access required' : isTailor ? 'Approved tailor access required' : labels.loginRequired}</h1><a className="dash-primary" href={isAdmin ? '/admin/login' : 'login.html'}>{isAdmin ? 'Administrator sign in' : labels.goLogin}</a></div></main>;
+  if (!activeUser || !hasPermission) return <main className="dash-gate"><div><img src={logo} alt="E-Dorji"/><h1>{isAdmin ? 'Administrator access required' : isTailor ? 'Approved tailor access required' : labels.loginRequired}</h1><a className="dash-primary" href={isAdmin ? '/admin/login' : 'login.html'}>{isAdmin ? 'Administrator sign in' : labels.goLogin}</a></div></main>;
 
   return <main className={`dashboard-shell ${isAdmin ? 'admin-dashboard' : 'customer-dashboard'}`}>
     <aside className="dash-sidebar">
-      <a className="dash-brand" href={isAdmin ? 'admin-dashboard.html' : isTailor ? 'tailor-dashboard.html' : 'customer-dashboard.html'} aria-label={`${isAdmin ? 'Admin' : isTailor ? 'Tailor' : 'Customer'} dashboard overview`}><img src="assets/e-dorji-logo.svg" alt="E-Dorji"/></a>
+      <a className="dash-brand" href={isAdmin ? 'admin-dashboard.html' : isTailor ? 'tailor-dashboard.html' : 'customer-dashboard.html'} aria-label={`${isAdmin ? 'Admin' : isTailor ? 'Tailor' : 'Customer'} dashboard overview`}><img src={logo} alt="E-Dorji"/></a>
       <p className="dash-sidebar-label">{isAdmin ? labels.eyebrowAdmin : labels.eyebrowCustomer}</p>
       <nav aria-label={isAdmin ? 'Admin management' : 'Customer management'}>{navItems.map(([key, text]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}><span className="dash-nav-icon" aria-hidden="true">{({ overview: '◫', orders: '▤', find: '⌕', ready: '◈', studio: '✦', new: '+', products: '＋', saved: '♡', profile: '◉', measurements: '📏', messages: '✉', applications: '✂', customers: '♙', featured: '✦', tailors: '✂' })[key]}</span><span className="dash-nav-label">{text}</span></button>)}</nav>
     </aside>
